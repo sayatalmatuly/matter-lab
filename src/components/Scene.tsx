@@ -1,8 +1,9 @@
 ﻿import {Canvas,useFrame} from '@react-three/fiber'
-import {OrbitControls,Sparkles} from '@react-three/drei'
+import {Sparkles} from '@react-three/drei'
 import {useRef} from 'react'
 import * as T from 'three'
 import {useLab} from '@/lib/store'
+import Bench from './Bench'
 import Vessel from './Vessel'
 
 function Exhibit(){
@@ -21,8 +22,8 @@ function Exhibit(){
 }
 export default function Scene(){
  const {high,active}=useLab()
- return <Canvas dpr={high?[1,1.6]:1} camera={{position:[0,1,8],fov:43}} gl={{antialias:true}}>
- <ambientLight intensity={.5}/><directionalLight position={[-4,6,5]} intensity={2}/><directionalLight position={[3,1,-2]} color="#bfaaff" intensity={4}/>
- {active?<><Vessel shape={0} level={.4} color="#86dfff"/><OrbitControls/></>:<Exhibit/>}
+ return <Canvas shadows={active&&high} dpr={high?[1,1.6]:1} camera={{position:[0,1,8],fov:43}} gl={{antialias:true}}>
+ <ambientLight intensity={.5}/><directionalLight castShadow={active&&high} position={[-4,6,5]} intensity={2}/><directionalLight position={[3,1,-2]} color="#bfaaff" intensity={4}/>
+ {active?<Bench/>:<Exhibit/>}
  </Canvas>
 }

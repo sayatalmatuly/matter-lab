@@ -1,6 +1,6 @@
 ﻿import {ArrowRight,Atom,BookOpen,ChevronLeft,ChevronRight,FlaskConical,Info,Settings2,Volume2,VolumeX,X} from 'lucide-react'
 import {useRef,useState} from 'react'
-import {useLab,ping} from '@/lib/store'
+import {useLab,ping,startExperiment} from '@/lib/store'
 
 export default function Menu(){
  const {sound,high,model}=useLab()
@@ -20,7 +20,7 @@ export default function Menu(){
  {[-1,1].map(i=><button key={i} aria-label={i<0?'Previous vessel':'Next vessel'} className="outlineBtn" onClick={()=>useLab.setState({model:(model+i+3)%3})}>{i<0?<ChevronLeft/>:<ChevronRight/>}</button>)}</div></footer>
  <dialog ref={dialog}><div className="flex items-center justify-between mb-5"><h2>{title}</h2><button aria-label="Close" onClick={()=>dialog.current?.close()}><X/></button></div>
  {title==='Settings'?<div className="grid gap-3"><button className="outlineBtn" onClick={()=>useLab.setState({high:!high})}>Quality · {high?'High':'Low'}</button><button className="outlineBtn" onClick={toggle}>Sound · {sound?'On':'Off'}</button></div>:
- title==='Experiments'?<button className="outlineBtn" onClick={start}>Neutralization <ArrowRight/></button>:
+ title==='Experiments'?<button className="outlineBtn" onClick={()=>startExperiment()}>Neutralization <ArrowRight/></button>:
  <p>{title==='About'?'Matter is a virtual chemistry lab for exploring reactions. Results are simplified classroom models.':'Select a vessel and choose a reagent. Drag one vessel onto another to pour. Drag the background to orbit and scroll to zoom.'}</p>}
  </dialog></>
 }

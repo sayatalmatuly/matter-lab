@@ -1,6 +1,6 @@
 ﻿import * as T from 'three'
 import {useFrame} from '@react-three/fiber'
-import {useMemo} from 'react'
+import {useMemo,useRef} from 'react'
 
 const profiles=[
  [[0,-1.7],[1.23,-1.7],[1.33,-1.68],[1.4,-1.6],[1.41,-1.5],[1.38,-1.38],[.51,.48],[.44,.66],[.41,.82],[.41,1.7]],
@@ -47,15 +47,18 @@ void main(){
 export default function Vessel({shape,level,color,show=false}:{shape:number,level:number,color:string,show?:boolean}){
  const profile=profiles[shape], [radius,height]=profile[profile.length-1]
  const points=useMemo(()=>profile.map(([x,y])=>new T.Vector2(x,y)),[profile])
- const uniforms=useMemo(()=>({tint:{value:new T.Color()},fill:{value:-2},tilt:{value:0},hero:{value:Number(show)}}),[show])
+ const material=useRef<T.ShaderMaterial>(null)
+ const initial=useMemo(()=>({tint:{value:new T.Color()},fill:{value:-2},tilt:{value:0},hero:{value:Number(show)}}),[show])
  const target=useMemo(()=>new T.Color(color),[color])
  useFrame(({clock},dt)=>{
+ if(!material.current)return
+ const uniforms=material.current.uniforms as typeof initial
  uniforms.tint.value.lerp(target,Math.min(1,dt*6))
  uniforms.fill.value=T.MathUtils.damp(uniforms.fill.value,level?level*3.2-1.65:-2,6,dt)
  uniforms.tilt.value=show?-.29+.055*Math.sin((matchMedia('(prefers-reduced-motion: reduce)').matches?0:clock.elapsedTime)*.55):0
  })
  return <group>
- <mesh castShadow><latheGeometry args={[points,96]}/><shaderMaterial transparent depthWrite={false} side={T.DoubleSide} uniforms={uniforms} vertexShader={vertexShader} fragmentShader={fragmentShader}/></mesh>
+ <mesh castShadow><latheGeometry args={[points,96]}/><shaderMaterial transparent depthWrite={false} side={T.DoubleSide} ref={material} uniforms={initial} vertexShader={vertexShader} fragmentShader={fragmentShader}/></mesh>
  {[height,height-.08].map((y,i)=><mesh key={y} position={[0,y,0]} rotation-x={Math.PI/2}><torusGeometry args={[radius+.016,i?.014:.067,24,96]}/><meshPhongMaterial color="#9e93cd" shininess={70} specular="white" transparent opacity={.74}/></mesh>)}
  {show&&<SparklesInside/>}
  </group>
