@@ -58,7 +58,7 @@ export default function Effects({ m }: { m: Mixture }) {
           />
         </mesh>
       )}
-      {m.last?.gas && <Plume steam={false} />}
+      {m.steps?.some(s=>s.gas) && <Plume steam={false} />}
       {m.temp >= 60 && <Plume steam />}
     </>
   );

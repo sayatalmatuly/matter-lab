@@ -4,7 +4,7 @@ import { elements, type ElementData } from "@/lib/elements";
 import { atoms } from "@/lib/ions";
 import { useText } from "@/lib/locale";
 import { add, useLab } from "@/lib/store";
-import { metals, type Mixture } from "@/lib/reactions";
+import { metals, reagents, dose, type Mixture } from "@/lib/reactions";
 
 export default function PeriodicTable({ m }: { m: Mixture }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -12,6 +12,13 @@ export default function PeriodicTable({ m }: { m: Mixture }) {
   const busy = useLab((s) => !!s.pending);
   const { t, lang } = useText();
   const name = (e: ElementData) => (lang === "en" ? e.name : e[lang]);
+  const related = reagents.filter(
+    (s) =>
+      s !== "Litmus" &&
+      s !== "Phenolphthalein" &&
+      s !== el.symbol &&
+      atoms(s)[el.symbol],
+  );
   const present = new Set(
     Object.keys(m.amount).flatMap((f) =>
       Object.keys(
@@ -117,6 +124,27 @@ export default function PeriodicTable({ m }: { m: Mixture }) {
           {el.states.map((n) => (n > 0 ? "+" + n : n)).join(", ") || "—"}
           {el.number >= 104 && " · " + t("predicted")}
         </p>
+        {related.length ? (
+          <div className="mt-3 flex gap-2 flex-wrap items-center">
+            <small>{t("related")}</small>
+            {related.map((s) => (
+              <button
+                key={s}
+                disabled={busy || dose(s).ml + m.ml > 120}
+                className="outlineBtn"
+                aria-label={t("addMetal") + " " + s}
+                onClick={() => {
+                  add(s);
+                  ref.current?.close();
+                }}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        ) : (
+          !metals.includes(el.symbol) && <p>{t("reference")}</p>
+        )}
       </dialog>
     </>
   );

@@ -1,5 +1,5 @@
 ﻿import { create } from "zustand";
-import { empty, dose, mix, speed, type Mixture } from "./reactions";
+import { combine, empty, dose, mix, speed, type Mixture } from "./reactions";
 import type { Language, Key } from "./locale";
 export const names = ["A", "B", "C"];
 function clean() {
@@ -61,32 +61,25 @@ export function startExperiment(i = 0) {
   useLab.setState({ ...state, active: true });
   ping();
 }
-function transfer(m: Mixture, to: number, from = -1) {
+function transfer(doses: Mixture[], to: number, from = -1) {
   const state = useLab.getState();
   if (state.pending) return;
   const items = [...state.items];
-  if (m.ml + items[to].ml > 120) {
+  const base = items[to];
+  const combined = combine([base, ...doses]);
+  if (combined.ml > 120) {
     useLab.setState({
       hint: "capacity",
       drag: -1,
     });
     return;
   }
-  const base = items[to],
-    result = mix(base, m);
-  const reacts =
-    result.last && result.last !== base.last && result.last !== m.last;
-  const pending = reacts ? { index: to, result, time: 1.25 } : null;
-  if (pending) {
-    const amount = { ...base.amount };
-    for (const [s, n] of Object.entries(m.amount))
-      amount[s] = (amount[s] || 0) + n;
-    items[to] = {
-      amount,
-      ml: result.ml,
-      temp: (base.temp * base.ml + m.temp * m.ml) / result.ml,
-    };
-  } else items[to] = result;
+  // Transferring into clean glassware preserves the original reaction record.
+  const move = from >= 0 && !Object.keys(base.amount).length;
+  const result = move ? doses[0] : mix(base, doses[0], ...doses.slice(1));
+  const pending =
+    !move && result.steps?.length ? { index: to, result, time: 1.25 } : null;
+  items[to] = pending ? combined : result;
   if (from >= 0) items[from] = empty();
   useLab.setState({
     items,
@@ -97,8 +90,9 @@ function transfer(m: Mixture, to: number, from = -1) {
   });
   ping();
 }
-export function add(name: string, to = useLab.getState().selected) {
-  transfer(dose(name), to);
+export function add(name: string | string[], to = useLab.getState().selected) {
+  const list = typeof name === "string" ? [name] : name;
+  if (list.length) transfer(list.map(dose), to);
 }
 export function pour(to: number, from = useLab.getState().drag) {
   if (useLab.getState().pending) {
@@ -106,7 +100,7 @@ export function pour(to: number, from = useLab.getState().drag) {
     return;
   }
   if (from >= 0 && from !== to)
-    transfer(useLab.getState().items[from], to, from);
+    transfer([useLab.getState().items[from]], to, from);
   else useLab.setState({ selected: to, drag: -1 });
 }
 export function tick() {

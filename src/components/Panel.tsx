@@ -25,6 +25,11 @@ export default function Panel() {
   const danger = (pending?.index === selected ? pending.result : m).last
     ?.danger;
   const warning = useRef<HTMLDivElement>(null);
+  const report = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (m.steps?.length && !danger)
+      report.current?.scrollIntoView({ block: "nearest" });
+  }, [m.steps, danger]);
   useEffect(() => {
     warning.current?.scrollIntoView({ block: "nearest" });
   }, [danger, selected, busy]);
@@ -94,13 +99,44 @@ export default function Panel() {
             <p>{t("empty")}</p>
           )}
         </section>
-        <section aria-live="polite">
+        <section ref={report} aria-live="polite">
           <small>{t("last")}</small>
-          <div>
-            {pending?.index === selected
-              ? t("reacting")
-              : (m.last?.equation ?? t("none"))}
-          </div>
+          {pending?.index === selected ? (
+            <p>{t("reacting")}</p>
+          ) : m.steps?.length ? (
+            <ol className="steps">
+              {m.steps.map((s, i) => (
+                <li key={i}>
+                  <div>{s.equation}</div>
+                  <p>
+                    {t(s.heat > 0 ? "exo" : "endo")}
+                    {s.gas &&
+                      " · " +
+                        s.gas +
+                        " " +
+                        t("gas") +
+                        " · " +
+                        num(s.gasAmount ?? 0) +
+                        " " +
+                        t("mmol")}
+                    {s.solid && " · " + s.solid + " " + t("solid")}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p>
+              {t(
+                !Object.keys(m.amount).length
+                  ? "empty"
+                  : !m.ml
+                    ? "dry"
+                    : Object.keys(m.amount).length === 1 && !m.history?.length
+                      ? "none"
+                      : "noChange",
+              )}
+            </p>
+          )}
           {danger && (
             <div ref={warning} role="alert" className="warning">
               <strong>
@@ -110,20 +146,23 @@ export default function Panel() {
               {t(danger)}
             </div>
           )}
-          {m.last && (
-            <p>
-              {t(m.last.heat > 0 ? "exo" : "endo")}{" "}
-              {m.last.gas &&
-                " · " +
-                  m.last.gas +
-                  " " +
-                  t("gas") +
-                  " · " +
-                  num(m.last.gasAmount ?? 0) +
-                  " " +
-                  t("mmol")}
-              {m.last.solid && " · " + m.last.solid + " " + t("solid")}
-            </p>
+          {m.overall && (
+            <div className="mt-2">
+              <small>{t("total")}</small>
+              <div>{m.overall}</div>
+            </div>
+          )}
+          {!!m.history?.length && (
+            <details className="mt-2 cursor-pointer w-full">
+              <summary>
+                {t("previous")} ({m.history.length})
+              </summary>
+              <ol className="steps">
+                {m.history.map((s, i) => (
+                  <li key={i}>{s.equation}</li>
+                ))}
+              </ol>
+            </details>
           )}
         </section>
         {!pending && Object.keys(m.amount).length > 0 && (
