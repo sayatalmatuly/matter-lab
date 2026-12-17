@@ -1,4 +1,5 @@
-﻿export const charge:Record<string,number>={H:1,Na:1,OH:-1,Cl:-1}
+﻿import {elements} from './elements.ts'
+export const charge:Record<string,number>={H:1,Na:1,OH:-1,Cl:-1,Ag:1,Cu:2,Zn:2,Mg:2,SO4:-2,NO3:-1}
 export function gcd(a:number,b:number):number{return b?gcd(b,a%b):Math.abs(a)}
 export function atoms(formula:string){
  const counts:Record<string,number>={}
@@ -22,4 +23,22 @@ export function balance(left:string[],right:string[]){
  const result=[...rows.slice(0,n).map((r,i)=>-r[n]*scale/r[i]),scale]
  if(result.some(x=>x<=0)||rows.slice(n).some(r=>r[n]))throw Error('Impossible equation')
  return result.map(x=>x/result.reduce(gcd))
+}
+export function compound(c:string,a:string){
+ if(c==='H'&&a==='OH')return 'H2O'
+ const d=gcd(charge[c],charge[a])
+ const n=charge[c]/d
+ return c+(-charge[a]/d===1?'':-charge[a]/d)+(n===1?a:(a.length>2||a==='OH'?'('+a+')':a)+n)
+}
+export function mass(formula:string){
+ return Object.entries(atoms(formula)).reduce((sum,[s,n])=>{
+ const el=elements.find(e=>e.symbol===s)
+ if(!el)throw Error('Unknown element '+s)
+ return sum+el.mass*n
+ },0)
+}
+export const salts:Record<string,[string,string]>={}
+for(const c in charge)for(const a in charge)if(charge[c]>0&&charge[a]<0){
+ const f=compound(c,a)
+ if(f!=='H2O')salts[f]=[c,a]
 }
