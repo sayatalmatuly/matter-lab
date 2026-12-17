@@ -1,6 +1,23 @@
 ﻿import { useLab } from "./store";
 export type Language = "ru" | "kk" | "en";
 const labels = {
+  addMetal: ["Добавить", "Қосу", "Add"],
+  available: [
+    "Доступные простые вещества",
+    "Қолжетімді жай заттар",
+    "Available elements",
+  ],
+  danger: ["Опасная реакция", "Қауіпті реакция", "Dangerous reaction"],
+  alkali: [
+    "Возможны воспламенение водорода и брызги едкой щёлочи. Не повторяйте опыт вживую.",
+    "Сутек тұтанып, күйдіргіш сілті шашырауы мүмкін. Тәжірибені іс жүзінде қайталамаңыз.",
+    "Hydrogen may ignite and caustic solution can splash. Do not attempt this in real life.",
+  ],
+  hydrogenRisk: [
+    "Выделяется легковоспламеняющийся водород.",
+    "Оңай тұтанатын сутек бөлінеді.",
+    "Highly flammable hydrogen is released.",
+  ],
   help: ["Как играть", "Қалай ойнау керек", "How to Play"],
   settings: ["Настройки", "Баптаулар", "Settings"],
   sound: ["Звук", "Дыбыс", "Sound"],

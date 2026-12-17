@@ -1,8 +1,8 @@
-﻿import { ArrowLeft, RotateCcw, Flame } from "lucide-react";
+﻿import { ArrowLeft, RotateCcw, Flame, TriangleAlert } from "lucide-react";
 import { useLab, names, reset, pour, tick } from "@/lib/store";
 import { ph } from "@/lib/reactions";
 import PeriodicTable from "./PeriodicTable";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { scenarios } from "@/lib/store";
 import Language from "./Language";
 import { useText } from "@/lib/locale";
@@ -22,6 +22,12 @@ export default function Panel() {
     return () => clearInterval(timer);
   }, [heat, busy]);
   const m = items[selected];
+  const danger = (pending?.index === selected ? pending.result : m).last
+    ?.danger;
+  const warning = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    warning.current?.scrollIntoView({ block: "nearest" });
+  }, [danger, selected, busy]);
   return (
     <div className="hud">
       <nav className="flex justify-between items-center">
@@ -95,6 +101,15 @@ export default function Panel() {
               ? t("reacting")
               : (m.last?.equation ?? t("none"))}
           </div>
+          {danger && (
+            <div ref={warning} role="alert" className="warning">
+              <strong>
+                <TriangleAlert size={18} />
+                {t("danger")}
+              </strong>
+              {t(danger)}
+            </div>
+          )}
           {m.last && (
             <p>
               {t(m.last.heat > 0 ? "exo" : "endo")}{" "}

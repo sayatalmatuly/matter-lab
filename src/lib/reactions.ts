@@ -1,6 +1,10 @@
 import { balance, compound, salts, charge } from "./ions.ts";
 
+const alkali = ["Li", "Na", "K"];
+export const metals = [...alkali, "Ag", "Zn", "Mg", "Cu", "Fe"];
 export const reagents = [
+  "H2O",
+  ...metals,
   "NaOH",
   "Phenolphthalein",
   "HCl",
@@ -8,16 +12,11 @@ export const reagents = [
   "AgNO3",
   "NaCl",
   "Litmus",
-  "Zn",
-  "Mg",
-  "H2O",
   "KOH",
   "KBr",
   "MgSO4",
   "ZnSO4",
   "Na2SO4",
-  "Cu",
-  "Fe",
   "FeSO4",
   "CuO",
   "MgCO3",
@@ -30,6 +29,8 @@ export type Rule = {
 };
 type Result = Rule & {
   equation: string;
+  danger?: "alkali" | "hydrogenRisk";
+  solventUsed?: number;
   gasAmount?: number;
   before?: string;
   after?: string;
@@ -71,7 +72,7 @@ export function empty(): Mixture {
 export function dose(name: string): Mixture {
   if (!reagents.includes(name)) throw Error("Unknown reagent");
   const trace = name === "Phenolphthalein" || name === "Litmus";
-  const solid = series.includes(name) || !!solids[name];
+  const solid = metals.includes(name) || !!solids[name];
   return {
     ...empty(),
     amount: { [name]: trace ? 0.01 : solid ? 1 : name === "H2O" ? 1110 : 2 },
@@ -143,6 +144,7 @@ export function speed(temp: number) {
 
 // Rounded formation enthalpies (kJ/mol, 298 K). Dissolved salts are ionic.
 const ionH: Record<string, number> = {
+  Li: -278.5,
   Mg: -466.9,
   Zn: -153.9,
   Fe: -89.1,
@@ -173,7 +175,7 @@ const phaseH: Record<string, number> = {
   MgCO3: -1095.8,
 };
 function formation(s: string) {
-  if (series.includes(s)) return 0;
+  if (metals.includes(s)) return 0;
   if (s in phaseH) return phaseH[s];
   if (!salts[s]) throw Error("No enthalpy for " + s);
   return Object.entries(ions({ [s]: 1 })).reduce(
@@ -182,6 +184,8 @@ function formation(s: string) {
   );
 }
 function rule(a: string, b: string): Omit<Rule, "heat"> | undefined {
+  if (alkali.includes(a) && b === "H2O")
+    return { products: [compound(a, "OH"), "H2"], gas: "H2" };
   if (!salts[b] || solids[b]) return;
   const [c, y] = salts[b];
   if (c === "H" && solids[a]) {
@@ -276,6 +280,15 @@ export function mix(first: Mixture, second: Mixture): Mixture {
       equation: "NaCl(s) → Na⁺(aq) + Cl⁻(aq)",
     };
   }
+  // Solution doses carry implicit solvent. Expose only the water needed for this transfer.
+  const demand = alkali.reduce((n, s) => n + (amount[s] || 0), 0);
+  const solventUsed = Math.min(
+    Math.max(0, demand - (amount.H2O || 0)),
+    Math.max(0, 55.5 * ml - (amount.H2O || 0)),
+  );
+  if (solventUsed) amount.H2O = (amount.H2O || 0) + solventUsed;
+  let warning: Result | undefined;
+  let hydrogen = 0;
   let changed = true;
   while (changed) {
     changed = false;
@@ -321,8 +334,26 @@ export function mix(first: Mixture, second: Mixture): Mixture {
                 " → " +
                 terms.slice(2).join(" + "),
         };
+        if (gas === "H2") {
+          hydrogen += last.gasAmount ?? 0;
+          last.danger = alkali.includes(a) ? "alkali" : "hydrogenRisk";
+          if (!warning || last.danger === "alkali") warning = last;
+        }
         break pairs;
       }
+  }
+  if (warning && last) {
+    last = {
+      ...last,
+      danger: warning.danger,
+      solventUsed,
+      gas: warning.gas,
+      gasAmount: hydrogen,
+      equation:
+        warning === last
+          ? last.equation
+          : warning.equation + " · " + last.equation,
+    };
   }
   const result = { amount, temp: Math.min(100, temp), ml, last };
   if (last && last !== first.last && last !== second.last)

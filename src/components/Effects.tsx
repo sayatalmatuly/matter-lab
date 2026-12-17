@@ -1,7 +1,7 @@
 ﻿import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
 import * as T from "three";
-import { solids, type Mixture } from "@/lib/reactions";
+import { metals, solids, type Mixture } from "@/lib/reactions";
 function Plume({ steam }: { steam: boolean }) {
   const ref = useRef<T.Group>(null);
   const age = useRef(0);
@@ -37,10 +37,7 @@ function Plume({ steam }: { steam: boolean }) {
 export default function Effects({ m }: { m: Mixture }) {
   const sediment = useRef<T.Mesh>(null);
   const solid = Object.keys(m.amount).find(
-    (k) =>
-      solids[k] ||
-      ["Zn", "Mg", "Cu", "Ag", "Fe"].includes(k) ||
-      (!m.ml && k === "NaCl"),
+    (k) => solids[k] || metals.includes(k) || (!m.ml && k === "NaCl"),
   );
   useFrame((_, dt) => {
     if (sediment.current)

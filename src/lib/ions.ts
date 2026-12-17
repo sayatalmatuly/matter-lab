@@ -2,6 +2,7 @@
 export const charge: Record<string, number> = {
   H: 1,
   Na: 1,
+  Li: 1,
   K: 1,
   Br: -1,
   Fe: 2,

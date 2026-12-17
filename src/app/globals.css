@@ -440,3 +440,26 @@ p {
     bottom: 1%;
   }
 }
+.panel .warning {
+  background: #41191f;
+  color: #ffe2de;
+  border: 1px solid #d86764;
+  border-radius: 8px;
+  padding: 10px;
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 1.4;
+  width: 100%;
+}
+.warning strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #ff9d92;
+  margin-bottom: 4px;
+}
+.periodic button:disabled {
+  background: var(--panel);
+  color: var(--muted);
+  cursor: wait;
+}

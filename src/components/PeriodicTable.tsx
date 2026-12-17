@@ -3,11 +3,13 @@ import { X, Grid3x3 } from "lucide-react";
 import { elements, type ElementData } from "@/lib/elements";
 import { atoms } from "@/lib/ions";
 import { useText } from "@/lib/locale";
-import type { Mixture } from "@/lib/reactions";
+import { add, useLab } from "@/lib/store";
+import { metals, type Mixture } from "@/lib/reactions";
 
 export default function PeriodicTable({ m }: { m: Mixture }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [el, set] = useState(elements[0]);
+  const [el, set] = useState(elements[10]);
+  const busy = useLab((s) => !!s.pending);
   const { t, lang } = useText();
   const name = (e: ElementData) => (lang === "en" ? e.name : e[lang]);
   const present = new Set(
@@ -41,6 +43,19 @@ export default function PeriodicTable({ m }: { m: Mixture }) {
           </button>
         </div>
         <p>{t("present")}</p>
+        <div className="flex flex-wrap gap-2 items-center mt-3">
+          <small>{t("available")}</small>
+          {metals.map((s) => (
+            <button
+              key={s}
+              className="outlineBtn"
+              aria-pressed={el.symbol === s}
+              onClick={() => set(elements.find((e) => e.symbol === s)!)}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
         <div className="overflow-auto my-4">
           <div className="elementGrid">
             {elements.map((e) => (
@@ -70,6 +85,18 @@ export default function PeriodicTable({ m }: { m: Mixture }) {
               : el.mass.toLocaleString(lang, { maximumFractionDigits: 6 }) +
                 " u"}
           </p>
+          {metals.includes(el.symbol) && (
+            <button
+              disabled={busy}
+              className="primary"
+              onClick={() => {
+                add(el.symbol);
+                ref.current?.close();
+              }}
+            >
+              {t("addMetal")} {el.symbol}
+            </button>
+          )}
         </div>
         <p>
           {t("period")} {el.period} ·{" "}

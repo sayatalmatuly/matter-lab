@@ -61,6 +61,10 @@ test("all shelf pairs conserve atoms including escaped gas", () => {
       const expected = totals(first);
       for (const [k, n] of Object.entries(totals(second)))
         expected[k] = (expected[k] || 0) + n;
+      if (out.last?.solventUsed) {
+        expected.H = (expected.H || 0) + 2 * out.last.solventUsed;
+        expected.O = (expected.O || 0) + out.last.solventUsed;
+      }
       const actual = totals(out);
       for (const el of new Set([
         ...Object.keys(actual),
@@ -145,4 +149,27 @@ test("heat follows the balanced stoichiometry and metal identity", () => {
   assert.ok(
     mix(dose("HCl"), dose("Mg")).temp > mix(dose("HCl"), dose("Zn")).temp,
   );
+});
+test("alkali metals react with water in either order and retain a warning across later steps", () => {
+  for (const metal of ["Li", "Na", "K"]) {
+    const water = mix(dose(metal), dose("H2O"));
+    assert.equal(
+      water.last?.equation,
+      "2" + metal + " + 2H2O → 2" + metal + "OH + H2",
+    );
+    assert.equal(water.last?.danger, "alkali");
+    assert.equal(water.amount.H2O, 1109);
+    assert.equal(water.last?.gasAmount, 0.5);
+    assert.equal(water.amount[metal + "OH"], 1);
+    assert.ok(ph(water) > 12);
+    assert.equal(mix(dose("HCl"), dose(metal)).last?.danger, "alkali");
+  }
+  assert.equal(mix(dose("Zn"), dose("HCl")).last?.danger, "hydrogenRisk");
+  assert.equal(mix(dose("NaCl"), dose("H2O")).last?.danger, undefined);
+  assert.equal(mix(dose("NaOH"), dose("HCl")).last?.danger, undefined);
+});
+test("multiple dry metals retain total hydrogen release", () => {
+  const out = mix(mix(dose("Li"), dose("Na")), dose("H2O"));
+  assert.equal(out.last?.gasAmount, 1);
+  assert.equal(out.amount.H2O, 1108);
 });
