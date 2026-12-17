@@ -20,6 +20,9 @@
 # production
 /build
 
+# local design references and agent tooling
+/.agents/
+
 # misc
 .DS_Store
 *.pem

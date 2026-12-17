@@ -1,4 +1,10 @@
-﻿# Matter
+﻿# Matter · 3D Chemistry Lab
+
+Explore reactions at an interactive 3D bench. Start with a guided experiment or mix reagents freely, then follow the balanced equation, pH and temperature as the contents change.
+
+**Русский · Қазақша · English** &nbsp; | &nbsp; 10 experiments · 20 reagents · 118 elements
+
+[Quick start](#run) · [First experiment](#try-it) · [Chemistry model](#model) · [Contributing](#extend)
 
 A client-side chemistry simulator built with Next.js App Router, React Three Fiber, Drei, Three.js, TypeScript, Tailwind and Zustand. See [DESIGN.md](DESIGN.md) for the visual brief.
 
