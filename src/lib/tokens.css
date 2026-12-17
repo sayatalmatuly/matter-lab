@@ -1,0 +1,4 @@
+﻿@font-face{font-family:Neue;src:url(/PPNeueMontreal-500.woff2)}
+@font-face{font-family:Inter;src:url(/ShopifyInter-Regular.woff2)}
+@font-face{font-family:Meter;src:url(/SohneMono-300.woff2)}
+:root{--accent:#8d54ff;--ink:#f4f4f4;--muted:#cecece;--line:#ffffff30;--panel:#101015;--radius:8px;--ease:300ms cubic-bezier(.4,0,.2,1)}
