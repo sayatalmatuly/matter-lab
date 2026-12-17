@@ -4,15 +4,15 @@ import { mix, dose, ph, color } from "./reactions.ts";
 import { balance } from "./ions.ts";
 test("neutralization and endpoint", () => {
   const base = mix(dose("NaOH"), dose("Phenolphthalein"));
-  assert.equal(ph(base), 13);
+  assert.ok(Math.abs(ph(base) - 13.1) < 0.03);
   assert.equal(color(base), "#ff319f");
   const result = mix(base, dose("HCl"));
-  assert.equal(ph(result), 7);
+  assert.ok(Math.abs(ph(result) - 7.04) < 0.02);
   assert.equal(result.amount.NaCl, 2);
   assert.equal(result.amount.H2O, 2);
   assert.ok(result.temp > 22);
   assert.equal(color(result), color(dose("HCl")));
-  assert.equal(ph(dose("HCl")), 1);
+  assert.ok(Math.abs(ph(dose("HCl")) - 1) < 1e-8);
 });
 test("balances grouped ions", () =>
   assert.deepEqual(
@@ -56,16 +56,93 @@ test("all shelf pairs conserve atoms including escaped gas", () => {
       const first = dose(a),
         second = dose(b),
         out = mix(first, second);
-      if (out.last?.gas) out.amount.H2 = 1;
+      assert.deepEqual(out.amount, mix(second, first).amount, a + " + " + b);
+      if (out.last?.gas) out.amount[out.last.gas] = out.last.gasAmount!;
       const expected = totals(first);
       for (const [k, n] of Object.entries(totals(second)))
         expected[k] = (expected[k] || 0) + n;
-      assert.deepEqual(totals(out), expected, a + " + " + b);
+      const actual = totals(out);
+      for (const el of new Set([
+        ...Object.keys(actual),
+        ...Object.keys(expected),
+      ]))
+        assert.ok(
+          Math.abs((actual[el] || 0) - (expected[el] || 0)) < 1e-8,
+          a + " + " + b + " " + el,
+        );
     }
 });
 test("acid remains after chloride precipitation", () => {
   const m = mix(dose("HCl"), dose("AgNO3"));
   assert.equal(m.amount.HNO3, 2);
   assert.ok(Math.abs(ph(m) - 1.30103) < 0.00001);
-  assert.equal(ph(mix(m, dose("NaOH"))), 7);
+  assert.ok(Math.abs(ph(mix(m, dose("NaOH"))) - 7.04) < 0.02);
+});
+import { elements } from "./elements.ts";
+test("118 distinct elements and localized names", () => {
+  assert.equal(elements.length, 118);
+  assert.equal(new Set(elements.map((e) => e.symbol)).size, 118);
+  elements.forEach((e, i) => {
+    assert.equal(e.number, i + 1);
+    assert.ok(e.ru && e.kk && e.name);
+  });
+  assert.equal(elements[25].kk, "Темір");
+});
+test("water ionization, salt hydrolysis and strong base excess", () => {
+  const hot = { ...dose("H2O"), temp: 50 };
+  assert.ok(Math.abs(ph(hot) - 6.63) < 0.01);
+  assert.ok(Math.abs(ph({ ...hot, temp: 100 }) - 6.13) < 0.02);
+  assert.ok(ph(dose("CuSO4")) < 5.5);
+  assert.ok(ph(dose("MgSO4")) > 5 && ph(dose("MgSO4")) < 7);
+  const dilute = mix(dose("KOH"), dose("H2O"));
+  assert.ok(Math.abs(ph(dilute) - 12.8) < 0.03);
+  assert.ok(Number.isNaN(ph(dose("Zn"))));
+});
+test("precipitation depends on concentration and acid can dissolve hydroxides", () => {
+  const clear = mix(dose("AgNO3"), {
+    ...dose("Na2SO4"),
+    amount: { Na2SO4: 0.001 },
+  });
+  assert.equal(clear.amount.Ag2SO4, undefined);
+  const white = mix(dose("AgNO3"), dose("Na2SO4"));
+  assert.ok(white.amount.Ag2SO4 > 0 && white.amount.Ag2SO4 < 1);
+  const blue = mix(dose("CuSO4"), dose("KOH"));
+  assert.equal(blue.amount["Cu(OH)2"], 1);
+  const dissolved = mix(blue, dose("HCl"));
+  assert.equal(dissolved.amount["Cu(OH)2"], undefined);
+  assert.equal(dissolved.amount.CuCl2, 1);
+});
+test("new gases, metal and halide products", () => {
+  assert.equal(mix(dose("MgCO3"), dose("HCl")).last?.gas, "CO2");
+  assert.equal(mix(dose("Cu"), dose("AgNO3")).amount.Ag, 2);
+  assert.equal(mix(dose("Fe"), dose("CuSO4")).amount.FeSO4, 1);
+  assert.equal(mix(dose("KBr"), dose("AgNO3")).amount.AgBr, 2);
+  assert.equal(mix(dose("CuO"), dose("HCl")).amount.CuCl2, 1);
+});
+test("silver sulfate redissolves when diluted below saturation", () => {
+  const white = mix(dose("AgNO3"), dose("Na2SO4"));
+  const diluted = mix(white, { ...dose("H2O"), ml: 80, amount: { H2O: 4440 } });
+  assert.equal(diluted.amount.Ag2SO4, undefined);
+  assert.ok(Math.abs(diluted.amount.AgNO3 - 2) < 1e-8);
+  assert.ok(Math.abs(diluted.amount.Na2SO4 - 2) < 1e-8);
+});
+test("gas amount follows the limiting reactant", () => {
+  const acid = { ...dose("HCl"), amount: { HCl: 0.5 } };
+  const result = mix(acid, dose("MgCO3"));
+  assert.equal(result.last?.gasAmount, 0.25);
+  assert.equal(result.amount.MgCO3, 0.75);
+  assert.equal(result.amount.MgCl2, 0.25);
+});
+test("a hot solution and twice as much cold water reach the weighted temperature", () => {
+  const cold = dose("H2O");
+  assert.equal(mix({ ...cold, temp: 82 }, mix(cold, cold)).temp, 42);
+});
+test("heat follows the balanced stoichiometry and metal identity", () => {
+  const silver = mix(dose("Cu"), dose("AgNO3"));
+  assert.ok(Math.abs(silver.last!.heat - 146.8) < 0.2);
+  const magnesium = mix(dose("MgSO4"), dose("NaOH"));
+  assert.ok(magnesium.last!.heat < 0);
+  assert.ok(
+    mix(dose("HCl"), dose("Mg")).temp > mix(dose("HCl"), dose("Zn")).temp,
+  );
 });

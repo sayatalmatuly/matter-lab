@@ -3,9 +3,18 @@ import { useLab, names, reset, pour, tick } from "@/lib/store";
 import { ph } from "@/lib/reactions";
 import PeriodicTable from "./PeriodicTable";
 import { useEffect } from "react";
+import { scenarios } from "@/lib/store";
+import Language from "./Language";
+import { useText } from "@/lib/locale";
 import Shelf from "./Shelf";
 export default function Panel() {
   const { selected, items, hint, heat, pending } = useLab();
+  const { t, substance, num, lang } = useText();
+  const message = pending
+    ? t("reacting")
+    : typeof hint === "number"
+      ? t("instruction") + " " + t(scenarios[hint][3])
+      : t(hint);
   const busy = !!pending;
   useEffect(() => {
     if (!heat && !busy) return;
@@ -16,15 +25,19 @@ export default function Panel() {
   return (
     <div className="hud">
       <nav className="flex justify-between items-center">
-        <button onClick={() => useLab.setState({ active: false })}>
+        <button
+          aria-label={t("back")}
+          onClick={() => useLab.setState({ active: false })}
+        >
           <ArrowLeft />
-          Back to Menu
+          <span>{t("back")}</span>
         </button>
-        <p>{pending ? "Reacting…" : hint}</p>
+        <p>{message}</p>
+        <Language />
         <PeriodicTable m={m} />
-        <button onClick={reset}>
+        <button aria-label={t("reset")} onClick={reset}>
           <RotateCcw />
-          Reset
+          <span>{t("reset")}</span>
         </button>
       </nav>
       <aside className="panel">
@@ -35,14 +48,18 @@ export default function Panel() {
               aria-pressed={selected === i}
               onClick={() => useLab.setState({ selected: i })}
             >
-              {name}
+              {t(i === 1 ? "bottle" : "beaker")} {name}
             </button>
           ))}
         </div>
         <section className="flex justify-between">
-          <span>{m.ml} mL</span>
-          <span>pH {m.ml ? ph(m).toFixed(2) : "—"}</span>
-          <span>{m.temp.toFixed(1)} °C</span>
+          <span>
+            {m.ml} {t("ml")}
+          </span>
+          <span>
+            pH {m.ml && pending?.index !== selected ? "≈ " + num(ph(m)) : "—"}
+          </span>
+          <span>{num(m.temp, 1)} °C</span>
         </section>
         <section>
           <button
@@ -51,32 +68,46 @@ export default function Panel() {
             onClick={() => useLab.setState({ heat: !heat })}
           >
             <Flame />
-            Burner {heat ? "on" : "off"}
+            {t("burner")} · {t(heat ? "on" : "off")}
           </button>
-          <small>Contents · mmol</small>
+          <small>
+            {t("contents")} · {t("mmol")}
+          </small>
           {Object.keys(m.amount).length ? (
             Object.entries(m.amount).map(([k, v]) => (
               <div className="flex justify-between" key={k}>
-                {k}
-                <span>{+v.toFixed(3)}</span>
+                {substance(k)}
+                <span>
+                  {(+v.toFixed(4)).toLocaleString(lang, {
+                    maximumFractionDigits: 4,
+                  })}
+                </span>
               </div>
             ))
           ) : (
-            <p>Empty vessel</p>
+            <p>{t("empty")}</p>
           )}
         </section>
         <section aria-live="polite">
-          <small>Last reaction</small>
+          <small>{t("last")}</small>
           <div>
             {pending?.index === selected
-              ? "Reacting…"
-              : (m.last?.equation ?? "No reaction yet")}
+              ? t("reacting")
+              : (m.last?.equation ?? t("none"))}
           </div>
           {m.last && (
             <p>
-              {m.last.heat > 0 ? "Exothermic" : "Endothermic"}{" "}
-              {m.last.gas && " · " + m.last.gas + " gas"}
-              {m.last.solid && " · " + m.last.solid + " solid"}
+              {t(m.last.heat > 0 ? "exo" : "endo")}{" "}
+              {m.last.gas &&
+                " · " +
+                  m.last.gas +
+                  " " +
+                  t("gas") +
+                  " · " +
+                  num(m.last.gasAmount ?? 0) +
+                  " " +
+                  t("mmol")}
+              {m.last.solid && " · " + m.last.solid + " " + t("solid")}
             </p>
           )}
         </section>
@@ -90,7 +121,7 @@ export default function Panel() {
                     key={n}
                     onClick={() => pour(i, selected)}
                   >
-                    Pour into {n.at(-1)}
+                    {t("pour")} {n}
                   </button>
                 ),
             )}
@@ -98,9 +129,7 @@ export default function Panel() {
         )}
       </aside>
       <div>
-        <p className="mobileHint text-center text-xs">
-          {pending ? "Reacting…" : hint}
-        </p>
+        <p className="mobileHint text-center text-xs">{message}</p>
         <Shelf />
       </div>
     </div>

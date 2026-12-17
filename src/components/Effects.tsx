@@ -39,7 +39,7 @@ export default function Effects({ m }: { m: Mixture }) {
   const solid = Object.keys(m.amount).find(
     (k) =>
       solids[k] ||
-      ["Zn", "Mg", "Cu", "Ag"].includes(k) ||
+      ["Zn", "Mg", "Cu", "Ag", "Fe"].includes(k) ||
       (!m.ml && k === "NaCl"),
   );
   useFrame((_, dt) => {

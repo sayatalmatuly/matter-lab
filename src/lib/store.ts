@@ -1,6 +1,7 @@
 ﻿import { create } from "zustand";
 import { empty, dose, mix, speed, type Mixture } from "./reactions";
-export const names = ["Beaker A", "Flask B", "Beaker C"];
+import type { Language, Key } from "./locale";
+export const names = ["A", "B", "C"];
 function clean() {
   return {
     selected: 0,
@@ -8,11 +9,12 @@ function clean() {
     drag: -1,
     heat: false,
     pending: null as { index: number; result: Mixture; time: number } | null,
-    hint: "Select a vessel and add a reagent. Drag between vessels to pour.",
+    hint: "select" as "select" | "capacity" | "orbit" | number,
   };
 }
 export const useLab = create(() => ({
   ...clean(),
+  lang: "en" as Language,
   active: false,
   high: true,
   sound: true,
@@ -33,24 +35,29 @@ export function ping() {
 export function reset() {
   useLab.setState(clean());
 }
-export const scenarios = [
-  ["Neutralization", "NaOH", "HCl", "Watch the pink indicator at pH 7."],
-  ["Silver chloride", "NaCl", "AgNO3", "Look for a white precipitate."],
-  ["Copper hydroxide", "CuSO4", "NaOH", "Watch a blue solid settle."],
-  ["Hydrogen bubbles", "HCl", "Zn", "Look for bubbles of hydrogen."],
-  ["Metal displacement", "CuSO4", "Mg", "Watch copper form."],
+export const scenarios: [Key, string, string, Key][] = [
+  ["neutral", "NaOH", "HCl", "fade"],
+  ["silver", "NaCl", "AgNO3", "white"],
+  ["blue", "CuSO4", "NaOH", "precipitate"],
+  ["hydrogen", "HCl", "Zn", "bubbles"],
+  ["displacement", "CuSO4", "Mg", "deposit"],
+  ["bromide", "KBr", "AgNO3", "precipitate"],
+  ["carbonate", "HCl", "MgCO3", "bubbles"],
+  ["oxide", "HCl", "CuO", "dissolve"],
+  ["iron", "FeSO4", "KOH", "precipitate"],
+  ["coating", "AgNO3", "Cu", "deposit"],
 ];
 export function startExperiment(i = 0) {
-  const [, a, b, goal] = scenarios[i];
+  const [name, a, b] = scenarios[i];
   const state = clean();
   state.items[0] =
-    i === 0
+    name === "neutral"
       ? mix(dose(a), dose("Phenolphthalein"))
-      : i === 1
+      : a === "NaCl"
         ? mix(dose(a), dose("H2O"))
         : dose(a);
   state.items[1] = dose(b);
-  state.hint = "Pour Flask B into Beaker A. " + goal;
+  state.hint = i;
   useLab.setState({ ...state, active: true });
   ping();
 }
@@ -60,7 +67,7 @@ function transfer(m: Mixture, to: number, from = -1) {
   const items = [...state.items];
   if (m.ml + items[to].ml > 120) {
     useLab.setState({
-      hint: "Capacity is 120 mL. Choose another vessel.",
+      hint: "capacity",
       drag: -1,
     });
     return;
@@ -86,7 +93,7 @@ function transfer(m: Mixture, to: number, from = -1) {
     pending,
     selected: to,
     drag: -1,
-    hint: "Drag the background to orbit. Scroll to zoom.",
+    hint: "orbit",
   });
   ping();
 }
@@ -107,7 +114,10 @@ export function tick() {
   const updated = [...items];
   if (heat && items[selected].ml && items[selected].temp < 100) {
     const m = items[selected];
-    updated[selected] = { ...m, temp: Math.min(100, m.temp + 0.6) };
+    updated[selected] = {
+      ...m,
+      temp: Math.min(100, m.temp + 50 / (4.18 * m.ml)),
+    };
   }
   if (!pending && updated[selected] === items[selected]) return;
   let next = pending;

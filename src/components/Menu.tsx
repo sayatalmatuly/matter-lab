@@ -14,11 +14,14 @@
 import { useRef, useState } from "react";
 import { useLab, ping, startExperiment, scenarios } from "@/lib/store";
 
+import Language from "./Language";
+import { useText, type Key } from "@/lib/locale";
 export default function Menu() {
+  const { t } = useText();
   const { sound, high, model } = useLab();
-  const [title, set] = useState("");
+  const [title, set] = useState<Key>("help");
   const dialog = useRef<HTMLDialogElement>(null);
-  function open(t: string) {
+  function open(t: Key) {
     set(t);
     dialog.current?.showModal();
   }
@@ -38,16 +41,17 @@ export default function Menu() {
           Matter
         </div>
         <nav className="flex items-center sm:gap-3">
-          <button onClick={() => open("How to Play")}>
+          <Language />
+          <button aria-label={t("help")} onClick={() => open("help")}>
             <BookOpen />
-            How to Play
+            <span className="hidden sm:inline">{t("help")}</span>
           </button>
-          <button aria-label="Settings" onClick={() => open("Settings")}>
+          <button aria-label={t("settings")} onClick={() => open("settings")}>
             <Settings2 />
-            <span className="hidden sm:inline">Settings</span>
+            <span className="hidden sm:inline">{t("settings")}</span>
           </button>
           <button
-            aria-label="Toggle sound"
+            aria-label={t("sound")}
             className="outlineBtn"
             onClick={toggle}
           >
@@ -58,37 +62,37 @@ export default function Menu() {
       <section className="hero">
         <small className="inline-flex items-center gap-3">
           <span className="w-8 h-px bg-[var(--accent)]" />
-          Virtual simulator
+          {t("simulator")}
         </small>
         <h1>
-          Chemistry
-          <br /> Lab
+          {t("chemistry")}
+          <br /> {t("lab")}
         </h1>
         <div className="flex gap-3">
           <button className="primary" onClick={start}>
-            Start Lab
+            {t("start")}
             <ArrowRight />
           </button>
-          <button className="outlineBtn" onClick={() => open("Experiments")}>
+          <button className="outlineBtn" onClick={() => open("experiments")}>
             <FlaskConical />
-            Experiments
+            {t("experiments")}
           </button>
         </div>
       </section>
       <footer>
-        <button onClick={() => open("About")}>
+        <button onClick={() => open("about")}>
           <Info />
-          About
+          {t("about")}
         </button>
         <div className="flex items-center gap-2">
           <small className="hidden sm:inline">0{model + 1} / 03</small>
           <span className="mx-2 sm:mx-4">
-            {["Erlenmeyer flask", "Round-bottom flask", "Beaker"][model]}
+            {[t("flask"), t("round"), t("beaker")][model]}
           </span>
           {[-1, 1].map((i) => (
             <button
               key={i}
-              aria-label={i < 0 ? "Previous vessel" : "Next vessel"}
+              aria-label={t(i < 0 ? "prev" : "next")}
               className="outlineBtn"
               onClick={() => useLab.setState({ model: (model + i + 3) % 3 })}
             >
@@ -99,24 +103,27 @@ export default function Menu() {
       </footer>
       <dialog ref={dialog}>
         <div className="flex items-center justify-between mb-5">
-          <h2>{title}</h2>
-          <button aria-label="Close" onClick={() => dialog.current?.close()}>
+          <h2>{t(title)}</h2>
+          <button
+            aria-label={t("close")}
+            onClick={() => dialog.current?.close()}
+          >
             <X />
           </button>
         </div>
-        {title === "Settings" ? (
+        {title === "settings" ? (
           <div className="grid gap-3">
             <button
               className="outlineBtn"
               onClick={() => useLab.setState({ high: !high })}
             >
-              Quality · {high ? "High" : "Low"}
+              {t("quality")} · {t(high ? "high" : "low")}
             </button>
             <button className="outlineBtn" onClick={toggle}>
-              Sound · {sound ? "On" : "Off"}
+              {t("sound")} · {t(sound ? "on" : "off")}
             </button>
           </div>
-        ) : title === "Experiments" ? (
+        ) : title === "experiments" ? (
           <div className="grid gap-2">
             {scenarios.map(([name], i) => (
               <button
@@ -124,16 +131,12 @@ export default function Menu() {
                 className="outlineBtn justify-between!"
                 onClick={() => startExperiment(i)}
               >
-                {name} <ArrowRight />
+                {t(name)} <ArrowRight />
               </button>
             ))}
           </div>
         ) : (
-          <p>
-            {title === "About"
-              ? "Matter is a virtual chemistry lab for exploring reactions. Results are simplified classroom models."
-              : "Select a vessel and choose a reagent. Drag one vessel onto another to pour. Drag the background to orbit and scroll to zoom."}
-          </p>
+          <p>{t(title === "about" ? "aboutText" : "helpText")}</p>
         )}
       </dialog>
     </>

@@ -1,4 +1,5 @@
-﻿import { balance, compound, salts } from "./ions.ts";
+import { balance, compound, salts, charge } from "./ions.ts";
+
 export const reagents = [
   "NaOH",
   "Phenolphthalein",
@@ -10,6 +11,16 @@ export const reagents = [
   "Zn",
   "Mg",
   "H2O",
+  "KOH",
+  "KBr",
+  "MgSO4",
+  "ZnSO4",
+  "Na2SO4",
+  "Cu",
+  "Fe",
+  "FeSO4",
+  "CuO",
+  "MgCO3",
 ];
 export type Rule = {
   products: string[];
@@ -17,68 +28,191 @@ export type Rule = {
   solid?: string;
   gas?: string;
 };
-type Result = Rule & { equation: string; before?: string; after?: string };
+type Result = Rule & {
+  equation: string;
+  gasAmount?: number;
+  before?: string;
+  after?: string;
+};
 export type Mixture = {
   amount: Record<string, number>;
   ml: number;
   temp: number;
   last?: Result;
 };
-export function empty(): Mixture {
-  return { amount: {}, ml: 0, temp: 22 };
-}
-export function dose(name: string): Mixture {
-  const trace = name === "Phenolphthalein" || name === "Litmus";
-  const metal = name === "Zn" || name === "Mg";
-  return {
-    ...empty(),
-    amount: { [name]: trace ? 0.01 : metal ? 1 : name === "H2O" ? 1110 : 2 },
-    ml: trace || metal || name === "NaCl" ? 0 : 20,
-  };
-}
-export function ph({ amount, ml }: Mixture) {
-  const acid = (amount.HCl || 0) + (amount.HNO3 || 0) + 2 * (amount.H2SO4 || 0);
-  const excess = (acid - (amount.NaOH || 0)) / (ml || 1);
-  return excess === 0
-    ? 7
-    : excess > 0
-      ? -Math.log10(excess)
-      : 14 + Math.log10(-excess);
-}
-export function color(m: Mixture) {
-  if (m.amount.Litmus)
-    return ph(m) < 4.5 ? "#ef3054" : ph(m) > 8.3 ? "#294bff" : "#952cec";
-  if (m.amount.Phenolphthalein && ph(m) > 8.2) return "#ff319f";
-  return Object.keys(m.amount).some((s) => salts[s]?.[0] === "Cu" && !solids[s])
-    ? "#008aff"
-    : "#88d4ff";
-}
 export const solids: Record<string, string> = {
   AgCl: "#ffffff",
+  AgBr: "#fff3ad",
   Ag2SO4: "#eeeefa",
   Ag2O: "#70412c",
   "Cu(OH)2": "#39afff",
   "Zn(OH)2": "#eeeeff",
   "Mg(OH)2": "#ffffff",
+  "Fe(OH)2": "#8bb693",
+  CuO: "#211e20",
+  MgCO3: "#fafafa",
 };
-const series = ["Mg", "Zn", "H", "Cu", "Ag"];
+// Approximate 25 °C solubility products and first aquo ion pKa.
+const ksp: Record<string, number> = {
+  AgCl: 1.8e-10,
+  AgBr: 5.4e-13,
+  Ag2SO4: 1.2e-5,
+  Ag2O: 3.8e-16,
+  "Cu(OH)2": 4.8e-20,
+  "Zn(OH)2": 3e-17,
+  "Mg(OH)2": 7.1e-12,
+  "Fe(OH)2": 4.9e-17,
+};
+const pKa: Record<string, number> = { Cu: 8, Zn: 9, Mg: 11.4, Fe: 9.5 };
+const series = ["Mg", "Zn", "Fe", "H", "Cu", "Ag"];
+export function empty(): Mixture {
+  return { amount: {}, ml: 0, temp: 22 };
+}
+export function dose(name: string): Mixture {
+  if (!reagents.includes(name)) throw Error("Unknown reagent");
+  const trace = name === "Phenolphthalein" || name === "Litmus";
+  const solid = series.includes(name) || !!solids[name];
+  return {
+    ...empty(),
+    amount: { [name]: trace ? 0.01 : solid ? 1 : name === "H2O" ? 1110 : 2 },
+    ml: trace || solid || name === "NaCl" ? 0 : 20,
+  };
+}
+function ions(amount: Mixture["amount"]) {
+  const totals: Record<string, number> = {};
+  for (const [s, n] of Object.entries(amount)) {
+    if (!salts[s] || solids[s]) continue;
+    const [c, a] = salts[s];
+    const ratio = charge[c] / -charge[a];
+    totals[c] = (totals[c] || 0) + n * Math.max(1, 1 / ratio);
+    totals[a] = (totals[a] || 0) + n * Math.max(1, ratio);
+  }
+  return totals;
+}
+export function ph({ amount, ml, temp }: Mixture) {
+  if (!ml) return NaN;
+  // IAPWS 2024, table 3. Linear interpolation over the bench temperature range.
+  const pk = [14.95, 14.53, 14.17, 13.99, 13.83, 13.54, 13.26, 12.7, 12.25];
+  const degrees = [0, 10, 20, 25, 30, 40, 50, 75, 100];
+  const i = degrees.findIndex((x) => x >= Math.max(1, Math.min(temp, 100)));
+  const pKw =
+    pk[i - 1] +
+    ((pk[i] - pk[i - 1]) * (temp - degrees[i - 1])) /
+      (degrees[i] - degrees[i - 1]);
+  const totals = ions(amount);
+  const excess = ((totals.H || 0) - (totals.OH || 0)) / ml;
+  const metals = Object.keys(pKa).filter((k) => totals[k]);
+  // Solve the proton balance including water, bisulfate and first hydrolysis.
+  let lo = -2,
+    hi = 17;
+  for (let j = 0; j < 60; j++) {
+    const p = (lo + hi) / 2,
+      h = 10 ** -p;
+    let residual = h - 10 ** (p - pKw) - excess;
+    residual += (((totals.SO4 || 0) / ml) * h) / (0.012 + h);
+    for (const c of metals) residual -= totals[c] / ml / (1 + h * 10 ** pKa[c]);
+    if (residual > 0) lo = p;
+    else hi = p;
+  }
+  let value = (lo + hi) / 2;
+  // A hydroxide solid buffers OH- even at stoichiometric equivalence.
+  if (excess === 0)
+    for (const s in amount) {
+      if (!s.endsWith("(OH)2") || !ksp[s]) continue;
+      const metal = totals[salts[s][0]] || 0;
+      const oh = metal
+        ? Math.sqrt((ksp[s] * ml) / metal)
+        : Math.cbrt(2 * ksp[s]);
+      value = pKw + Math.log10(oh);
+    }
+  return value;
+}
+export function color(m: Mixture) {
+  if (m.ml && m.amount.Litmus)
+    return ph(m) < 4.5 ? "#ef3054" : ph(m) > 8.3 ? "#294bff" : "#952cec";
+  if (m.ml && m.amount.Phenolphthalein && ph(m) > 8.2) return "#ff319f";
+  const dissolved = ions(m.amount);
+  return dissolved.Cu ? "#008aff" : dissolved.Fe ? "#8bb693" : "#88d4ff";
+}
 export function displaces(a: string, b: string) {
   return series.includes(a) && series.indexOf(a) < series.indexOf(b);
 }
 export function speed(temp: number) {
   return 2 ** ((temp - 22) / 24);
 }
-function rule(a: string, b: string): Rule | undefined {
+
+// Rounded formation enthalpies (kJ/mol, 298 K). Dissolved salts are ionic.
+const ionH: Record<string, number> = {
+  Mg: -466.9,
+  Zn: -153.9,
+  Fe: -89.1,
+  H: 0,
+  Cu: 64.4,
+  Ag: 105.6,
+  OH: -230,
+  Cl: -167.2,
+  Br: -121.6,
+  SO4: -909.3,
+  NO3: -207.4,
+  K: -252.4,
+  Na: -240.1,
+};
+const phaseH: Record<string, number> = {
+  H2O: -285.83,
+  H2: 0,
+  CO2: -393.5,
+  AgCl: -127,
+  AgBr: -100.4,
+  Ag2SO4: -715.9,
+  Ag2O: -31.1,
+  "Cu(OH)2": -450,
+  "Zn(OH)2": -642,
+  "Mg(OH)2": -924.7,
+  "Fe(OH)2": -574,
+  CuO: -155.2,
+  MgCO3: -1095.8,
+};
+function formation(s: string) {
+  if (series.includes(s)) return 0;
+  if (s in phaseH) return phaseH[s];
+  if (!salts[s]) throw Error("No enthalpy for " + s);
+  return Object.entries(ions({ [s]: 1 })).reduce(
+    (sum, [ion, n]) => sum + n * ionH[ion],
+    0,
+  );
+}
+function rule(a: string, b: string): Omit<Rule, "heat"> | undefined {
   if (!salts[b] || solids[b]) return;
   const [c, y] = salts[b];
-  // Nitric acid oxidizes metals outside this activity-series model.
+  if (c === "H" && solids[a]) {
+    if (a === "MgCO3")
+      return { products: [compound("Mg", y), "CO2", "H2O"], gas: "CO2" };
+    if (a === "CuO") return { products: [compound("Cu", y), "H2O"] };
+    if (a.endsWith("(OH)2"))
+      return { products: [compound(salts[a][0], y), "H2O"] };
+    if (a === "Ag2O") {
+      const silver = compound("Ag", y);
+      return {
+        products: [silver, "H2O"],
+        solid: solids[silver] ? silver : undefined,
+      };
+    }
+  }
+  if (a === "Ag2SO4" && y === "NO3" && c !== "Ag")
+    return { products: ["AgNO3", compound(c, "SO4")] };
+  if (
+    (a === "AgCl" && y === "Br") ||
+    (a === "Ag2SO4" && (y === "Cl" || y === "Br"))
+  ) {
+    const silver = compound("Ag", y);
+    return { products: [silver, compound(c, salts[a][1])], solid: silver };
+  }
   if (a !== "H" && b !== "HNO3" && displaces(a, c)) {
     const gas = c === "H" ? "H2" : undefined;
     return {
       products: [compound(a, y), gas ?? c],
       gas,
       solid: gas ? undefined : c,
-      heat: 150,
     };
   }
   if (!salts[a] || solids[a]) return;
@@ -86,12 +220,44 @@ function rule(a: string, b: string): Rule | undefined {
   if (x === c || z === y) return;
   const product = compound(x, y),
     other = compound(c, z);
-  if (product === "H2O") return { products: [other, product], heat: 57 };
+  if (product === "H2O") return { products: [other, product] };
   if (product === "AgOH")
-    return { products: ["Ag2O", "H2O", other], solid: "Ag2O", heat: 24 };
-  if (solids[product])
-    return { products: [product, other], solid: product, heat: 32 };
+    return { products: ["Ag2O", "H2O", other], solid: "Ag2O" };
+  if (solids[product]) return { products: [product, other], solid: product };
 }
+
+// Limit precipitation by ion product. Retain soluble precursor equivalents.
+function precipitate(
+  amount: Mixture["amount"],
+  ml: number,
+  s: string,
+  limit: number,
+) {
+  const [c, a] = s === "Ag2O" ? ["Ag", "OH"] : salts[s];
+  const nc = s === "Ag2O" ? 2 : Math.max(1, -charge[a] / charge[c]);
+  const na = s === "Ag2O" ? 2 : Math.max(1, charge[c] / -charge[a]);
+  const t = ions(amount);
+  const q = (n: number) =>
+    ((t[c] - nc * n) / ml) ** nc * ((t[a] - na * n) / ml) ** na;
+  // Negative limits represent dissolution. Stop at saturation or when all solid is gone.
+  if (limit < 0) {
+    if (q(0) >= ksp[s] * (1 - 1e-9)) return 0;
+    if (q(limit) <= ksp[s]) return limit;
+  } else {
+    if (q(0) <= ksp[s] * (1 + 1e-9)) return 0;
+    // shortcut: near-complete precipitation except Ag2SO4, refine for trace analyses.
+    if (s !== "Ag2SO4" || q(limit) >= ksp[s]) return limit;
+  }
+  let lo = Math.min(0, limit),
+    hi = Math.max(0, limit);
+  for (let i = 0; i < 45; i++) {
+    const n = (lo + hi) / 2;
+    if (q(n) > ksp[s]) lo = n;
+    else hi = n;
+  }
+  return hi;
+}
+
 export function mix(first: Mixture, second: Mixture): Mixture {
   const amount = { ...first.amount },
     ml = first.ml + second.ml;
@@ -113,21 +279,30 @@ export function mix(first: Mixture, second: Mixture): Mixture {
   let changed = true;
   while (changed) {
     changed = false;
-    pairs: for (const a of Object.keys(amount))
-      for (const b of Object.keys(amount)) {
-        if (a === b || !amount[a] || !amount[b]) continue;
+    const keys = Object.keys(amount).sort();
+    pairs: for (const a of keys)
+      for (const b of keys) {
+        if (a === b) continue;
         const reaction = rule(a, b);
         if (!reaction) continue;
-        const { products, heat, gas } = reaction;
+        const { products, gas, solid } = reaction;
         const coefficients = balance([a, b], products);
-        const extent = Math.min(
+        let extent = Math.min(
           amount[a] / coefficients[0],
           amount[b] / coefficients[1],
         );
+        if (solid && ksp[solid] && !solids[a]) {
+          const count = coefficients[2 + products.indexOf(solid)];
+          extent = precipitate(amount, ml, solid, extent * count) / count;
+        }
+        if (a === "Ag2SO4" && !solid)
+          extent = -precipitate(amount, ml, a, -extent);
+        if (extent < 1e-9) continue;
+        let heat = 0;
         const terms = [a, b, ...products].map((s, i) => {
-          if (s !== gas)
-            amount[s] =
-              (amount[s] || 0) + (i < 2 ? -1 : 1) * extent * coefficients[i];
+          const signed = (i < 2 ? -1 : 1) * coefficients[i];
+          heat -= signed * formation(s);
+          if (s !== gas) amount[s] = (amount[s] || 0) + extent * signed;
           if (Math.abs(amount[s]) < 1e-9) delete amount[s];
           return (coefficients[i] === 1 ? "" : coefficients[i]) + s;
         });
@@ -135,8 +310,16 @@ export function mix(first: Mixture, second: Mixture): Mixture {
         changed = true;
         last = {
           ...reaction,
+          heat,
+          gasAmount: gas
+            ? extent * coefficients[2 + products.indexOf(gas)]
+            : undefined,
           equation:
-            terms.slice(0, 2).join(" + ") + " → " + terms.slice(2).join(" + "),
+            a === "Ag2SO4" && !solid
+              ? "Ag2SO4(s) → 2Ag⁺(aq) + SO4²⁻(aq)"
+              : terms.slice(0, 2).join(" + ") +
+                " → " +
+                terms.slice(2).join(" + "),
         };
         break pairs;
       }

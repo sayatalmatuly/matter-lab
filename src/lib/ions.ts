@@ -2,6 +2,9 @@
 export const charge: Record<string, number> = {
   H: 1,
   Na: 1,
+  K: 1,
+  Br: -1,
+  Fe: 2,
   OH: -1,
   Cl: -1,
   Ag: 1,
@@ -66,6 +69,7 @@ export function mass(formula: string) {
   return Object.entries(atoms(formula)).reduce((sum, [s, n]) => {
     const el = elements.find((e) => e.symbol === s);
     if (!el) throw Error("Unknown element " + s);
+    if (el.mass === null) throw Error("No standard atomic weight for " + s);
     return sum + el.mass * n;
   }, 0);
 }
